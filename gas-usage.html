@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Gas Usage Simulation — Pharma Blockchain</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #f4f6fb; color: #1e2130; font-family: 'Segoe UI', sans-serif; padding: 28px; }
+
+    h1 { font-size: 1.4rem; color: #6d28d9; margin-bottom: 4px; }
+    .subtitle { font-size: 0.8rem; color: #888; margin-bottom: 28px; }
+
+    .stats { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 28px; }
+    .stat { background: #ffffff; border: 1px solid #e2e6f0; border-radius: 10px; padding: 14px 20px; flex: 1; min-width: 130px; box-shadow: 0 1px 4px #0001; }
+    .stat .label { font-size: 0.68rem; color: #999; text-transform: uppercase; letter-spacing: 1px; }
+    .stat .value { font-size: 1.5rem; font-weight: 700; margin-top: 4px; }
+    .stat .unit  { font-size: 0.68rem; color: #aaa; }
+    .purple { color: #7c3aed; } .blue { color: #0284c7; } .green { color: #059669; } .orange { color: #ea580c; }
+
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+    .full { grid-column: 1 / -1; }
+    .card { background: #ffffff; border: 1px solid #e2e6f0; border-radius: 12px; padding: 20px; box-shadow: 0 1px 4px #0001; }
+    .card h2 { font-size: 0.85rem; color: #6d28d9; margin-bottom: 16px; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
+    th { color: #aaa; text-align: left; padding: 6px 10px; border-bottom: 1px solid #e2e6f0; font-weight: 500; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px; }
+    td { padding: 7px 10px; border-bottom: 1px solid #f0f2f8; }
+    tr:last-child td { border: none; }
+    .tag { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 0.68rem; font-weight: 600; }
+    .deploy  { background: #ede9fe; color: #6d28d9; }
+    .write   { background: #e0f2fe; color: #0284c7; }
+    .update  { background: #fff7ed; color: #ea580c; }
+    .delete  { background: #fef2f2; color: #dc2626; }
+    .view    { background: #ecfdf5; color: #059669; }
+    .bar-bg  { background: #e2e6f0; border-radius: 4px; height: 6px; min-width: 80px; }
+    .bar-fg  { height: 6px; border-radius: 4px; background: #7c3aed; }
+
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.68rem; margin-left: 6px; }
+    .note { font-size: 0.72rem; color: #aaa; margin-top: 14px; }
+
+    @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } .full { grid-column: 1; } }
+  </style>
+</head>
+<body>
+
+<h1>Gas Usage — Pharma Blockchain</h1>
+<p class="subtitle">Gas costs per operation &nbsp;·&nbsp; Gas price: 0 gwei (local dev) &nbsp;·&nbsp; Values measured on Hardhat network</p>
+
+<!-- Summary Stats -->
+<div class="stats">
+  <div class="stat"><div class="label">Total Operations</div><div class="value purple">12</div></div>
+  <div class="stat"><div class="label">Highest Gas</div><div class="value blue">321,775</div><div class="unit">addDrug() — first entry</div></div>
+  <div class="stat"><div class="label">Lowest Write Gas</div><div class="value green">32,163</div><div class="unit">setCompromised()</div></div>
+  <div class="stat"><div class="label">Total Deploy Gas</div><div class="value orange">1,842,767</div><div class="unit">all 3 contracts</div></div>
+  <div class="stat"><div class="label">View Functions</div><div class="value green">0</div><div class="unit">gas (free reads)</div></div>
+</div>
+
+<div class="grid">
+
+  <!-- Bar chart: Gas per operation grouped by contract -->
+  <div class="card full">
+    <h2>Gas Used Per Operation (All Contracts)</h2>
+    <canvas id="barChart" height="90"></canvas>
+  </div>
+
+  <!-- DrugRegistry pie -->
+  <div class="card">
+    <h2>DrugRegistry — Operation Breakdown</h2>
+    <canvas id="drugPie" height="200"></canvas>
+  </div>
+
+  <!-- TraceLog + Reader pie -->
+  <div class="card">
+    <h2>ReaderRegistry + TraceLogRegistry Breakdown</h2>
+    <canvas id="otherPie" height="200"></canvas>
+  </div>
+
+  <!-- Deployment cost comparison -->
+  <div class="card">
+    <h2>Deployment Gas Comparison</h2>
+    <canvas id="deployBar" height="200"></canvas>
+  </div>
+
+  <!-- Full table -->
+  <div class="card full">
+    <h2>Detailed Gas Table</h2>
+    <table>
+      <thead>
+        <tr><th>Contract</th><th>Function</th><th>Type</th><th>Gas Used</th><th>% of Max</th></tr>
+      </thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+    <p class="note">* View functions (getDrug, getReader, getLog, etc.) cost 0 gas — they are read-only calls.</p>
+  </div>
+
+</div>
+
+<script>
+// ── Data ────────────────────────────────────────────────────────
+const data = [
+  { contract: "DrugRegistry",      fn: "deploy()",                    type: "deploy", gas: 667899  },
+  { contract: "DrugRegistry",      fn: "addDrug() — 1st entry",       type: "write",  gas: 321775  },
+  { contract: "DrugRegistry",      fn: "addDrug() — subsequent",      type: "write",  gas: 284727  },
+  { contract: "DrugRegistry",      fn: "setCompromised() — true",     type: "update", gas: 32175   },
+  { contract: "DrugRegistry",      fn: "setCompromised() — false",    type: "update", gas: 32163   },
+  { contract: "ReaderRegistry",    fn: "deploy()",                    type: "deploy", gas: 714458  },
+  { contract: "ReaderRegistry",    fn: "addReader() — 1st entry",     type: "write",  gas: 137876  },
+  { contract: "ReaderRegistry",    fn: "addReader() — subsequent",    type: "write",  gas: 120764  },
+  { contract: "ReaderRegistry",    fn: "updateReader()",              type: "update", gas: 33688   },
+  { contract: "ReaderRegistry",    fn: "deleteReader()",              type: "delete", gas: 43949   },
+  { contract: "TraceLogRegistry",  fn: "deploy()",                    type: "deploy", gas: 460410  },
+  { contract: "TraceLogRegistry",  fn: "addLog() — normal",           type: "write",  gas: 163290  },
+  { contract: "TraceLogRegistry",  fn: "addLog() — subsequent",       type: "write",  gas: 146190  },
+  { contract: "TraceLogRegistry",  fn: "addLog() — violated flag",    type: "write",  gas: 166102  },
+];
+
+const typeColor = { deploy: "#a78bfa", write: "#38bdf8", update: "#fb923c", delete: "#f87171", view: "#34d399" };
+const maxGas = Math.max(...data.map(d => d.gas));
+
+// ── Table ────────────────────────────────────────────────────────
+const tbody = document.getElementById("tableBody");
+data.forEach(d => {
+  const pct = ((d.gas / maxGas) * 100).toFixed(1);
+  tbody.innerHTML += `<tr>
+    <td>${d.contract}</td>
+    <td>${d.fn}</td>
+    <td><span class="tag ${d.type}">${d.type}</span></td>
+    <td><strong>${d.gas.toLocaleString()}</strong></td>
+    <td>
+      <div style="display:flex;align-items:center;gap:8px">
+        <div class="bar-bg" style="flex:1"><div class="bar-fg" style="width:${pct}%;background:${typeColor[d.type]}"></div></div>
+        <span style="color:#555;font-size:0.7rem;min-width:36px">${pct}%</span>
+      </div>
+    </td>
+  </tr>`;
+});
+
+// ── Bar Chart (all operations) ────────────────────────────────────
+new Chart(document.getElementById("barChart"), {
+  type: "bar",
+  data: {
+    labels: data.map(d => d.fn),
+    datasets: [{
+      label: "Gas Used",
+      data: data.map(d => d.gas),
+      backgroundColor: data.map(d => typeColor[d.type] + "bb"),
+      borderColor:     data.map(d => typeColor[d.type]),
+      borderWidth: 1,
+      borderRadius: 4,
+    }]
+  },
+  options: {
+    animation: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: { callbacks: { label: ctx => ` ${ctx.raw.toLocaleString()} gas` } }
+    },
+    scales: {
+      x: { ticks: { color: "#555", maxRotation: 40, font: { size: 10 } }, grid: { color: "#1e2130" } },
+      y: { ticks: { color: "#555" }, grid: { color: "#1e2130" }, beginAtZero: true }
+    }
+  }
+});
+
+// ── DrugRegistry Pie ──────────────────────────────────────────────
+const drugData = data.filter(d => d.contract === "DrugRegistry" && d.type !== "deploy");
+new Chart(document.getElementById("drugPie"), {
+  type: "doughnut",
+  data: {
+    labels: drugData.map(d => d.fn),
+    datasets: [{ data: drugData.map(d => d.gas), backgroundColor: ["#38bdf8bb","#38bdf855","#fb923cbb","#fb923c55"], borderWidth: 0 }]
+  },
+  options: {
+    animation: false,
+    plugins: {
+      legend: { position: "bottom", labels: { color: "#aaa", font: { size: 10 }, boxWidth: 10 } },
+      tooltip: { callbacks: { label: ctx => ` ${ctx.raw.toLocaleString()} gas` } }
+    }
+  }
+});
+
+// ── Other Pie ─────────────────────────────────────────────────────
+const otherData = data.filter(d => d.contract !== "DrugRegistry" && d.type !== "deploy");
+new Chart(document.getElementById("otherPie"), {
+  type: "doughnut",
+  data: {
+    labels: otherData.map(d => `${d.contract.replace("Registry","")} · ${d.fn}`),
+    datasets: [{ data: otherData.map(d => d.gas), backgroundColor: ["#a78bfabb","#a78bfa55","#fb923cbb","#f87171bb","#34d399bb","#34d39955","#60a5fabb"], borderWidth: 0 }]
+  },
+  options: {
+    animation: false,
+    plugins: {
+      legend: { position: "bottom", labels: { color: "#aaa", font: { size: 9 }, boxWidth: 10 } },
+      tooltip: { callbacks: { label: ctx => ` ${ctx.raw.toLocaleString()} gas` } }
+    }
+  }
+});
+
+// ── Deploy bar ────────────────────────────────────────────────────
+const deployData = data.filter(d => d.type === "deploy");
+new Chart(document.getElementById("deployBar"), {
+  type: "bar",
+  data: {
+    labels: deployData.map(d => d.contract.replace("Registry", "\nRegistry")),
+    datasets: [{
+      label: "Deploy Gas",
+      data: deployData.map(d => d.gas),
+      backgroundColor: ["#a78bfabb","#38bdf8bb","#34d399bb"],
+      borderColor:     ["#a78bfa","#38bdf8","#34d399"],
+      borderWidth: 1, borderRadius: 6
+    }]
+  },
+  options: {
+    animation: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: { callbacks: { label: ctx => ` ${ctx.raw.toLocaleString()} gas` } }
+    },
+    scales: {
+      x: { ticks: { color: "#777", font: { size: 11 } }, grid: { color: "#1e2130" } },
+      y: { ticks: { color: "#555" }, grid: { color: "#1e2130" }, beginAtZero: true }
+    }
+  }
+});
+
+</script>
+</body>
+</html>

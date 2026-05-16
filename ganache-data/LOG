@@ -1,0 +1,14 @@
+2026/04/27-09:21:55.968 4fec Recovering log #11
+2026/04/27-09:21:55.980 4fec Level-0 table #14: started
+2026/04/27-09:21:56.013 4fec Level-0 table #14: 595987 bytes OK
+2026/04/27-09:21:56.036 4fec Delete type=2 #5
+2026/04/27-09:21:56.037 4fec Delete type=2 #8
+2026/04/27-09:21:56.038 4fec Delete type=2 #10
+2026/04/27-09:21:56.040 4fec Delete type=0 #11
+2026/04/27-09:21:56.042 4fec Delete type=3 #9
+2026/04/27-09:32:21.661 1390 Compacting 1@0 + 1@1 files
+2026/04/27-09:32:21.773 1390 Generated table #16@0: 5943 keys, 1414753 bytes
+2026/04/27-09:32:21.773 1390 Compacted 1@0 + 1@1 files => 1414753 bytes
+2026/04/27-09:32:21.780 1390 compacted to: files[ 0 1 0 0 0 0 0 ]
+2026/04/27-09:32:21.782 1390 Delete type=2 #12
+2026/04/27-09:32:21.785 1390 Delete type=2 #14
